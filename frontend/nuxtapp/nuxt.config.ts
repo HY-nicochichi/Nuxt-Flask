@@ -4,9 +4,32 @@ export default defineNuxtConfig({
   ssr: false,
   modules: ['@pinia/nuxt'],
   css: ['~/app.scss'],
+  routeRules: {
+    '/**': {
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Strict-Transport-Security': 'max-age=31536000',
+        'Content-Security-Policy': [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data:",
+          "connect-src 'self'",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "form-action 'self'"
+        ].join('; ')
+      }
+    },
+    '/bff/**': {
+      headers: {'Cache-Control': 'no-store'}
+    }
+  },
   serverHandlers: [{
     route: '/bff/**',
-    handler: '~/bff/index.ts',
+    handler: '#server/index.ts',
     middleware: false
   }],
   app: {
