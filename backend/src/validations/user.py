@@ -11,6 +11,9 @@ class CreateUser(BaseModel):
 
 class UpdateMe(BaseModel):
     current_password: Annotated[str, AfterValidator(validate_password)]
-    email: Annotated[str|None, AfterValidator(lower_str(validate_email))] = None
-    password: Annotated[str|None, AfterValidator(validate_password)] = None
-    name: Annotated[str|None, AfterValidator(validate_name)] = None
+    values: Values
+
+    class Values(BaseModel):
+        email: Annotated[str|None, AfterValidator(lower_str(validate_email))] = None
+        password: Annotated[str|None, AfterValidator(validate_password)] = None
+        name: Annotated[str|None, AfterValidator(validate_name)] = None

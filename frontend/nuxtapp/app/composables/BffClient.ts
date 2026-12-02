@@ -39,7 +39,7 @@ export async function accessProtectedBff(
   route: string, method: Method, data?: Record<string, any>
 ): Promise<Res> {
   let res = await accessBff(route, method, data)
-  if (res.status === 401 && res.data?.msg === 'Token has expired') {
+  if (res.status === 401 && res.data?.msg === 'Token expired or invalid') {
     const refreshRes = await accessBff(bffAuthRoute + '/refresh', 'POST')
     if (refreshRes.status === 200) res = await accessBff(route, method, data)
   }

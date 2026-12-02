@@ -1,26 +1,13 @@
 from typing import Self, Any, cast
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
-from datetime import datetime, UTC
+from collections.abc import Callable
+from datetime import datetime
 from uuid import UUID, uuid7
 from sqlalchemy import (
-    ColumnElement, Select,
-    select, insert, update, delete, inspect
+    ColumnElement, Select, select, insert, update, delete, inspect
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from src.extensions import orm
-
-@contextmanager
-def db_transaction() -> Generator[None, None, None]:
-    try:
-        yield
-        orm.session.commit()
-    except Exception:
-        orm.session.rollback()
-        raise
-
-def utc_now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+from src import utc_now
 
 type QueryFunc[T] = Callable[[Select[T]], Select[T]]
 

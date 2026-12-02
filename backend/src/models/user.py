@@ -5,7 +5,6 @@ from argon2.exceptions import VerifyMismatchError
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 from werkzeug.local import LocalProxy
-from flask_jwt_extended import get_current_user
 from src.extensions import jwt
 from src.models import AppModel
 
@@ -25,6 +24,15 @@ class User(AppModel):
         return _data
 
     @classmethod
+    def authenticate(cls, email: str, password: str) -> Self|None:
+        user: Self|None = cls.find_by(email=email)
+        if user:
+            if user.check_password(password):
+                return user
+        else:
+            pwd_hasher.hash('dammy hashing')
+
+    @classmethod
     def create(cls, **kwargs) -> Self:
         return super().create(**cls.with_hashed_password(kwargs))
 
@@ -42,8 +50,8 @@ class User(AppModel):
         except VerifyMismatchError:
             return False
 
-@jwt.user_lookup_loader
-def lookup_user(header: dict, data: dict) -> User|None:
-    return User.find_by(id=UUID(data['sub']))
+@jwt.user_loader
+def load_user(identity: str) -> User|None:
+    return User.find_by(id=UUID(identity))
 
-current_user = cast(User, LocalProxy(get_current_user))
+current_user = cast(User, LocalProxy(jwt.get_current_user))

@@ -1,9 +1,8 @@
-from flask import Flask
-from src.core import create_app
-from src.models import AppModel
-from src.extensions import orm
+from collections.abc import Callable
+from datetime import datetime, UTC
+from flask import Response
 
-app: Flask = create_app(mode='server')
+def utc_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
-with app.app_context():
-    AppModel.metadata.create_all(bind=orm.engine)
+type ReqHandler = Callable[..., Response]

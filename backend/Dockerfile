@@ -11,6 +11,7 @@ CMD ["gunicorn"]
 
 FROM base AS base2
 COPY gunicorn.conf.py .
+COPY server.py .
 COPY swagger.yaml .
 COPY src ./src
 

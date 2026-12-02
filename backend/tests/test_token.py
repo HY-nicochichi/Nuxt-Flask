@@ -1,12 +1,11 @@
 from json import dumps
 from werkzeug.test import TestResponse
 from flask import current_app
-from flask_jwt_extended import decode_token
+from src.extensions import jwt
 from src.models.user import User
 from src.routers.token import TOKEN_ROUTE
 from tests import (
-    isolated_test_env, create_db_data, auth_header,
-    client, user_data, json_header
+    isolated_test_env, create_db_data, auth_header, client, user_data, json_header
 )
 
 class TestCreateToken:
@@ -42,9 +41,9 @@ class TestCreateToken:
     @isolated_test_env
     def test_Validation_failure_422() -> None:
         resp: TestResponse = client.post(
-            TOKEN_ROUTE,
-            headers=json_header,
-            data=dumps({'email': user_data['email'], 'password': 'Invalid Password'})
+            TOKEN_ROUTE, headers=json_header, data=dumps({
+                'email': user_data['email'], 'password': 'Invalid Password'
+            })
         )
         assert resp.status_code == 422
         assert resp.get_json() == {
@@ -57,47 +56,43 @@ class TestCreateToken:
         }
 
     @isolated_test_env
-    def test_Invalid_email_401() -> None:
-        resp: TestResponse = client.post(
-            TOKEN_ROUTE,
-            headers=json_header,
-            data=dumps({'email': user_data['email'], 'password': user_data['password']})
+    def test_Invalid_email_or_password_401() -> None:
+        resp1: TestResponse = client.post(
+            TOKEN_ROUTE, headers=json_header, data=dumps({
+                'email': user_data['email'], 'password': user_data['password']
+            })
         )
-        assert resp.status_code == 401
-        assert resp.get_json() == {'msg': 'Invalid email or password'}
-
-    @isolated_test_env
-    def test_Invalid_password_401() -> None:
         user: User = create_db_data(User, **user_data)
-        resp: TestResponse = client.post(
-            TOKEN_ROUTE,
-            headers=json_header,
-            data=dumps({'email': user.email, 'password': 'WrongPassword123'})
+        resp2: TestResponse = client.post(
+            TOKEN_ROUTE, headers=json_header, data=dumps({
+                'email': user.email, 'password': 'WrongPassword123'
+            })
         )
-        assert resp.status_code == 401
-        assert resp.get_json() == {'msg': 'Invalid email or password'}
+        for resp in [resp1, resp2]:
+            assert resp.status_code == 401
+            assert resp.headers['WWW-Authenticate'] == 'Bearer'
+            assert resp.get_json() == {'msg': 'Invalid email or password'}
 
     @isolated_test_env
     def test_Create_token_200() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.post(
-            TOKEN_ROUTE,
-            headers=json_header,
-            data=dumps({'email': user.email, 'password': user_data['password']})
+            TOKEN_ROUTE, headers=json_header, data=dumps({
+                'email': user.email, 'password': user_data['password']
+            })
         )
         assert resp.status_code == 200
-        access_token: str = resp.get_json()['access_token']
-        refresh_token: str = resp.get_json()['refresh_token']
-        assert decode_token(access_token)['sub'] == str(user.id)
-        assert decode_token(refresh_token)['sub'] == str(user.id)
+        assert resp.get_json()['token_type'] == 'Bearer'
+        for key in ['access_token', 'refresh_token']:
+            assert jwt.decode(resp.get_json()[key])['sub'] == str(user.id)
 
 class TestRefreshToken:
     @isolated_test_env
     def test_Refresh_token_200() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.post(
-            f'{TOKEN_ROUTE}/refresh', headers=auth_header(user.id, refresh=True)
+            f'{TOKEN_ROUTE}/refresh', headers=auth_header('refresh', user.id)
         )
         assert resp.status_code == 200
-        access_token: str = resp.get_json()['access_token']
-        assert decode_token(access_token)['sub'] == str(user.id)
+        assert resp.get_json()['token_type'] == 'Bearer'
+        assert jwt.decode(resp.get_json()['access_token'])['sub'] == str(user.id)

@@ -46,7 +46,7 @@ describe('BffClient', () => {
     })
     expect(fetch).toHaveBeenCalledTimes(1)
     vi.clearAllMocks()
-    mockFetchResult(401, {msg: 'Token has expired'})
+    mockFetchResult(401, {msg: 'Token expired or invalid'})
     mockFetchResult(200, {msg: 'Refreshed successfully'})
     mockFetchResult(200, {email: 'test@email.com', name: 'Test'})
     const promiseResRetry = accessProtectedBff(bffUserRoute + '/me', 'GET')

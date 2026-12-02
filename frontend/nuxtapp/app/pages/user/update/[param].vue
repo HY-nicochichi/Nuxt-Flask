@@ -54,7 +54,8 @@
     submitting.value = true
     const res = await accessProtectedBff(
       bffUserRoute + '/me', 'PATCH', {
-        current_password: inputs.value[0].value, [param]: inputs.value[1].value
+        current_password: inputs.value[0].value,
+        values: {[param]: inputs.value[1].value}
       }
     )
     if (res.status === 204) router.push({name: 'index'})

@@ -43,6 +43,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  token_type:
+                    type: string
+                    example: Bearer
                   access_token:
                     type: string
                     example: Json.Web.Token
@@ -63,6 +66,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  token_type:
+                    type: string
+                    example: Bearer
                   access_token:
                     type: string
                     example: Json.Web.Token
@@ -130,15 +136,18 @@ paths:
                 current_password:
                   type: string
                   example: TaroPassword123
-                email:
-                  type: string
-                  example: new-taro@email.com
-                password:
-                  type: string
-                  example: NewTaroPassword123
-                name:
-                  type: string
-                  example: New Taro
+                values:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                      example: new-taro@email.com
+                    password:
+                      type: string
+                      example: NewTaroPassword123
+                    name:
+                      type: string
+                      example: New Taro
       responses:
         '204':
           description: No Content

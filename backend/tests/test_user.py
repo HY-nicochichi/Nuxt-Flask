@@ -1,4 +1,3 @@
-from typing import cast
 from time import sleep
 from uuid import uuid7
 from json import dumps
@@ -7,8 +6,7 @@ from src.models import Q
 from src.models.user import User
 from src.routers.user import USER_ROUTE
 from tests import (
-    isolated_test_env, create_db_data, auth_header,
-    client, user_data, json_header
+    isolated_test_env, create_db_data, auth_header, client, user_data, json_header
 )
 
 class TestCreateUser:
@@ -16,9 +14,7 @@ class TestCreateUser:
     def test_Email_already_taken_409() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.post(
-            USER_ROUTE,
-            headers=json_header,
-            data=dumps({
+            USER_ROUTE, headers=json_header, data=dumps({
                 'email': user.email, 'password': 'JiroPassword123', 'name': 'Jiro'
             })
         )
@@ -37,6 +33,7 @@ class TestCreateUser:
         )
         for resp in [resp1, resp2]:
             assert resp.status_code == 201
+            assert 'Content-Type' not in resp.headers
             assert resp.headers['Location'] == f'{USER_ROUTE}/me'
         [user1, user2] = User.all(Q.order_by(User.created))
         assert user1.to_dict(include={'email', 'name'}) == {
@@ -48,60 +45,73 @@ class TestCreateUser:
 
 class TestGetMe:
     @isolated_test_env
-    def test_Missing_Authorization_Header_401() -> None:
-        resp: TestResponse = client.get(f'{USER_ROUTE}/me')
-        assert resp.status_code == 401
-        assert resp.get_json() == {'msg': 'Missing Authorization Header'}
+    def test_Authorization_header_missing_or_invalid_401() -> None:
+        resp1: TestResponse = client.get(f'{USER_ROUTE}/me')
+        resp2: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={'Authorization': 'Bearer '}
+        )
+        resp3: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={'Authorization': 'Basic xxx.xxx.xxx'}
+        )
+        for resp in [resp1, resp2, resp3]:
+            assert resp.status_code == 401
+            assert resp.headers['WWW-Authenticate'] == 'Bearer'
+            assert resp.get_json() == {
+                'msg': 'Authorization header missing or invalid'
+            }
 
     @isolated_test_env
-    def test_Error_loading_the_user_401() -> None:
-        bad_id = uuid7()
-        resp: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=auth_header(bad_id)
+    def test_Token_expired_or_invalid_401() -> None:
+        user: User = create_db_data(User, **user_data)
+        expired_auth_header: dict[str, str] = auth_header('access', user.id)
+        sleep(3.0)
+        resp1: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers=expired_auth_header
         )
-        assert resp.status_code == 401
-        assert resp.get_json() == {'msg': f'Error loading the user {bad_id}'}
+        resp2: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={'Authorization': 'Bearer xxx.xxx.xxx'}
+        )
+        resp3: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers=auth_header('access', uuid7())
+        )
+        resp4: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers=auth_header('refresh', user.id)
+        )
+        for resp in [resp1, resp2, resp3, resp4]:
+            assert resp.status_code == 401
+            assert resp.headers['WWW-Authenticate'] == 'Bearer error="invalid_token"'
+            assert resp.get_json() == {'msg': 'Token expired or invalid'}
 
     @isolated_test_env
     def test_Get_me_200() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=auth_header(user.id)
+            f'{USER_ROUTE}/me', headers=auth_header('access', user.id)
         )
         assert resp.status_code == 200
-        assert resp.get_json() == user.to_dict(include={'email', 'name'})
-
-    @isolated_test_env
-    def test_Token_has_expired_401() -> None:
-        user: User = create_db_data(User, **user_data)
-        expired_auth_header = auth_header(user.id)
-        sleep(3.0)
-        resp: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=expired_auth_header
-        )
-        assert resp.status_code == 401
-        assert resp.get_json() == {'msg': 'Token has expired'}
+        assert resp.get_json() == user.to_dict(include={'email', 'name'})    
 
 class TestUpdateMe:
     @isolated_test_env
-    def test_No_params_to_update_422() -> None:
+    def test_No_values_to_update_422() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
-            headers=auth_header(user.id)|json_header,
-            data=dumps({'current_password': user_data['password']})
+            headers=auth_header('access', user.id)|json_header,
+            data=dumps({'current_password': user_data['password'], 'values': {}})
         )
         assert resp.status_code == 422
-        assert resp.get_json() == {'msg': 'No params to update'}
+        assert resp.get_json() == {'msg': 'No values to update'}
 
     @isolated_test_env
     def test_Invalid_current_password_422() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
-            headers=auth_header(user.id)|json_header,
+            headers=auth_header('access', user.id)|json_header,
             data=dumps({
-                'current_password': 'WrongPassword123', 'email': 'new-taro@email.com'
+                'current_password': 'WrongPassword123',
+                'values': {'email': 'new-taro@email.com'}
             })
         )
         assert resp.status_code == 422
@@ -115,9 +125,10 @@ class TestUpdateMe:
         )
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
-            headers=auth_header(user1.id)|json_header,
+            headers=auth_header('access', user1.id)|json_header,
             data=dumps({
-                'current_password': user_data['password'], 'email': user2.email
+                'current_password': user_data['password'],
+                'values': {'email': user2.email}
             })
         )
         assert resp.status_code == 409
@@ -128,16 +139,19 @@ class TestUpdateMe:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
-            headers=auth_header(user.id)|json_header,
+            headers=auth_header('access', user.id)|json_header,
             data=dumps({
                 'current_password': user_data['password'],
-                'email': 'new-taro@email.com',
-                'password': 'NewTaroPassword123',
-                'name': 'New Taro'
+                'values': {
+                    'email': 'new-taro@email.com',
+                    'password': 'NewTaroPassword123',
+                    'name': 'New Taro'
+                }
             })
         )
         assert resp.status_code == 204
-        user = cast(User, User.find_by(id=user.id))
+        assert 'Content-Type' not in resp.headers
+        [user] = User.all(Q.where(id=user.id))
         assert user.to_dict(include={'email', 'name'}) == {
             'email': 'new-taro@email.com', 'name': 'New Taro'
         } and user.check_password('NewTaroPassword123')
@@ -147,7 +161,8 @@ class TestDeleteMe:
     def test_Delete_me_204() -> None:
         user: User = create_db_data(User, **user_data)
         resp: TestResponse = client.delete(
-            f'{USER_ROUTE}/me', headers=auth_header(user.id)
+            f'{USER_ROUTE}/me', headers=auth_header('access', user.id)
         )
         assert resp.status_code == 204
+        assert 'Content-Type' not in resp.headers
         assert User.find_by(id=user.id) is None

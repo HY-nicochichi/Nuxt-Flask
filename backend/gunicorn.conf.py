@@ -1,7 +1,7 @@
 from os import environ
 from json import dumps
 
-wsgi_app: str = 'src:app'
+wsgi_app: str = 'server:app'
 bind: str = f'0.0.0.0:{environ['PORT']}'
 worker_tmp_dir: str = '/dev/shm'
 worker_class: str = 'gthread'
