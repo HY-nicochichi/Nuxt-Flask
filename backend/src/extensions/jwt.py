@@ -1,12 +1,20 @@
 from typing import Any, Literal
 from collections.abc import Callable
 from functools import wraps
-from datetime import timedelta
+from datetime import datetime, timedelta
 from flask import Flask, Response, make_response, g, request
 from jwt import InvalidTokenError, decode, encode
+from pydantic import BaseModel, ValidationError
 from src import ReqHandler, utc_now
 
 type TokenType = Literal['access', 'refresh']
+
+type UserLoader = Callable[[str], Any|None]
+
+class Payload(BaseModel):
+    type: TokenType
+    sub: str
+    exp: datetime
 
 class JWTError(Exception):
     msg: str
@@ -22,7 +30,7 @@ class TokenError(JWTError):
 
 class JWTAuth:
     def __init__(self, app: Flask|None = None) -> None:
-        self._user_loader: Callable[[str], Any|None]|None = None
+        self._user_loader: UserLoader|None = None
         if app is not None:
             self.init_app(app)
 
@@ -37,14 +45,16 @@ class JWTAuth:
             @wraps(func)
             def decorated(*args, **kwargs) -> Response:
                 if self._user_loader is None:
-                    raise RuntimeError('JWTAuth user_loader not set')
+                    raise RuntimeError('JWTAuth user loader not set')
                 authorization: str = request.headers.get('Authorization', '')
                 auth_info: list[str] = authorization.split()
                 if len(auth_info) != 2 or auth_info[0].lower() != 'bearer':
                     raise AuthorizationHeaderError
-                payload: dict[str, Any] = self.decode(auth_info[1])
-                user: Any|None = self._user_loader(payload['sub'])
-                if user is None or payload['type'] != type:
+                payload: Payload = self.decode(auth_info[1])
+                if payload.type != type:
+                    raise TokenError
+                user: Any|None = self._user_loader(payload.sub)
+                if user is None:
                     raise TokenError
                 g.current_user = user
                 return func(*args, **kwargs)
@@ -52,21 +62,18 @@ class JWTAuth:
         return _required
 
     def create(self, type: TokenType, identity: str) -> str:
-        return encode(
-            {'type': type, 'sub': identity, 'exp': utc_now() + self._expires[type]},
-            self._secret_key, 'HS256'
-        )
+        payload = Payload(type=type, sub=identity, exp=utc_now() + self._expires[type])
+        return encode(payload.model_dump(), self._secret_key, 'HS256')
 
-    def decode(self, token: str) -> dict[str, Any]:
+    def decode(self, token: str) -> Payload:
         try:
-            return decode(
-                token, self._secret_key, ['HS256'], {'require': ['type', 'sub', 'exp']}
-            )
-        except InvalidTokenError:
+            return Payload.model_validate(decode(token, self._secret_key, ['HS256']))
+        except InvalidTokenError, ValidationError:
             raise TokenError
 
-    def user_loader(self, func: Callable[[str], Any|None]) -> None:
+    def user_loader(self, func: UserLoader) -> UserLoader:
         self._user_loader = func
+        return func
 
     @staticmethod
     def get_current_user() -> Any:

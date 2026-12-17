@@ -30,7 +30,7 @@ class User(AppModel):
             if user.check_password(password):
                 return user
         else:
-            pwd_hasher.hash('dammy hashing')
+            pwd_hasher.hash('Fake Hash Process')
 
     @classmethod
     def create(cls, **kwargs) -> Self:

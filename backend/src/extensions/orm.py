@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from flask import Flask, g
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.exc import IntegrityError
+from psycopg import DatabaseError
 
 class ORMapper:
     def __init__(self, app: Flask|None = None) -> None:
@@ -38,3 +40,8 @@ class ORMapper:
         session: Session|None = g.pop('orm_session', None)
         if session is not None:
             session.close()
+
+    @staticmethod
+    def get_constraint_name(e: IntegrityError) -> str|None:
+        if isinstance(e.orig, DatabaseError):
+            return e.orig.diag.constraint_name
