@@ -3,7 +3,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid7
 from sqlalchemy import (
-    ColumnElement, Select, select, insert, update, delete, inspect
+    MetaData, ColumnElement, Select, select, insert, update, delete, inspect
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from src.extensions import orm
@@ -13,6 +13,14 @@ type QueryFunc[T] = Callable[[Select[T]], Select[T]]
 
 class AppModel(DeclarativeBase):
     __abstract__ = True
+    metadata = MetaData(naming_convention={
+        'ix': 'ix_%(column_0_label)s',
+        'uq': 'uq_%(table_name)s_%(column_0_name)s',
+        'ck': 'ck_%(table_name)s_%(constraint_name)s',
+        'fk': 'fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s',
+        'pk': 'pk_%(table_name)s'
+    })
+
     id: Mapped[UUID] = mapped_column(default=uuid7, primary_key=True)
     created: Mapped[datetime] = mapped_column(default=utc_now)
     updated: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)

@@ -1,21 +1,28 @@
-from time import sleep
 from uuid import uuid7
 from json import dumps
+from jwt import encode
+from datetime import datetime
+from flask import current_app
 from werkzeug.test import TestResponse
+from src.extensions import jwt
+from src.extensions.jwt import Payload
 from src.models import Q
 from src.models.user import User
 from src.routers.user import USER_ROUTE
 from tests import (
-    isolated_test_env, create_db_data, auth_header, client, user_data, json_header
+    isolated_test_env, create_db_data, auth_header,
+    client, user_data1, user_data2, json_header
 )
 
 class TestCreateUser:
     @isolated_test_env
     def test_Email_already_taken_409() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.post(
             USER_ROUTE, headers=json_header, data=dumps({
-                'email': user.email, 'password': 'JiroPassword123', 'name': 'Jiro'
+                'email': user.email,
+                'password': user_data2['password'],
+                'name': user_data2['name']
             })
         )
         assert resp.status_code == 409
@@ -24,11 +31,13 @@ class TestCreateUser:
     @isolated_test_env
     def test_Create_user_201() -> None:
         resp1: TestResponse = client.post(
-            USER_ROUTE, headers=json_header, data=dumps(user_data)
+            USER_ROUTE, headers=json_header, data=dumps(user_data1)
         )
         resp2: TestResponse = client.post(
             USER_ROUTE, headers=json_header, data=dumps({
-                'email': 'JIRO@email.com', 'password': 'JiroPassword123', 'name': 'Jiro'
+                'email': user_data2['email'].upper(),
+                'password': user_data2['password'],
+                'name': user_data2['name']
             })
         )
         for resp in [resp1, resp2]:
@@ -36,12 +45,10 @@ class TestCreateUser:
             assert 'Content-Type' not in resp.headers
             assert resp.headers['Location'] == f'{USER_ROUTE}/me'
         [user1, user2] = User.all(Q.order_by(User.created))
-        assert user1.to_dict(include={'email', 'name'}) == {
-            'email': user_data['email'], 'name': user_data['name']
-        } and user1.check_password(user_data['password'])
-        assert user2.to_dict(include={'email', 'name'}) == {
-            'email': 'jiro@email.com', 'name': 'Jiro'
-        } and user2.check_password('JiroPassword123')
+        for (user, data) in [(user1, user_data1), (user2, user_data2)]:
+            assert user.to_dict(include={'email', 'name'}) == {
+                'email': data['email'], 'name': data['name']
+            } and user.check_password(data['password'])
 
 class TestGetMe:
     @isolated_test_env
@@ -62,29 +69,59 @@ class TestGetMe:
 
     @isolated_test_env
     def test_Token_expired_or_invalid_401() -> None:
-        user: User = create_db_data(User, **user_data)
-        expired_auth_header: dict[str, str] = auth_header('access', user.id)
-        sleep(3.0)
+        user: User = create_db_data(User, **user_data1)
+        jwt_secret_key: str = current_app.config['JWT_SECRET_KEY']
         resp1: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=expired_auth_header
+            f'{USER_ROUTE}/me', headers={'Authorization': 'Bearer not.jwt.str'}
         )
         resp2: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers={'Authorization': 'Bearer xxx.xxx.xxx'}
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {
+                    encode(Payload(
+                        type='access', sub=str(user.id),
+                        exp=datetime.fromisoformat('3000-01-01T00:00:00Z')
+                    ).model_dump(), None, 'none')
+                }'
+            }
         )
         resp3: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=auth_header('access', uuid7())
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {
+                    encode(Payload(
+                        type='access', sub=str(user.id),
+                        exp=datetime.fromisoformat('2000-01-01T00:00:00Z')
+                    ).model_dump(), jwt_secret_key, 'HS256')
+                }'
+            }
         )
         resp4: TestResponse = client.get(
-            f'{USER_ROUTE}/me', headers=auth_header('refresh', user.id)
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {encode({}, jwt_secret_key, 'HS256')}'
+            }
         )
-        for resp in [resp1, resp2, resp3, resp4]:
+        resp5: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {jwt.create('refresh', str(user.id))}'
+            }
+        )
+        resp6: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {jwt.create('access', 'not-uuid-str')}'
+            }
+        )
+        resp7: TestResponse = client.get(
+            f'{USER_ROUTE}/me', headers={
+                'Authorization': f'Bearer {jwt.create('access', str(uuid7()))}'
+            }
+        )
+        for resp in [resp1, resp2, resp3, resp4, resp5, resp6, resp7]:
             assert resp.status_code == 401
             assert resp.headers['WWW-Authenticate'] == 'Bearer error="invalid_token"'
             assert resp.get_json() == {'msg': 'Token expired or invalid'}
 
     @isolated_test_env
     def test_Get_me_200() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.get(
             f'{USER_ROUTE}/me', headers=auth_header('access', user.id)
         )
@@ -94,24 +131,24 @@ class TestGetMe:
 class TestUpdateMe:
     @isolated_test_env
     def test_No_values_to_update_422() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
             headers=auth_header('access', user.id)|json_header,
-            data=dumps({'current_password': user_data['password'], 'values': {}})
+            data=dumps({'current_password': user_data1['password'], 'values': {}})
         )
         assert resp.status_code == 422
         assert resp.get_json() == {'msg': 'No values to update'}
 
     @isolated_test_env
     def test_Invalid_current_password_422() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
             headers=auth_header('access', user.id)|json_header,
             data=dumps({
-                'current_password': 'WrongPassword123',
-                'values': {'email': 'new-taro@email.com'}
+                'current_password': user_data2['password'],
+                'values': {'email': user_data2['email']}
             })
         )
         assert resp.status_code == 422
@@ -119,15 +156,13 @@ class TestUpdateMe:
 
     @isolated_test_env
     def test_Email_already_taken_409() -> None:
-        user1: User = create_db_data(User, **user_data)
-        user2: User = create_db_data(
-            User, email='jiro@email.com', password='JiroPassword123', name='Jiro'
-        )
+        user1: User = create_db_data(User, **user_data1)
+        user2: User = create_db_data(User, **user_data2)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
             headers=auth_header('access', user1.id)|json_header,
             data=dumps({
-                'current_password': user_data['password'],
+                'current_password': user_data1['password'],
                 'values': {'email': user2.email}
             })
         )
@@ -136,16 +171,13 @@ class TestUpdateMe:
 
     @isolated_test_env
     def test_Update_me_204() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.patch(
             f'{USER_ROUTE}/me',
             headers=auth_header('access', user.id)|json_header,
             data=dumps({
-                'current_password': user_data['password'],
-                'values': {
-                    'email': 'new-taro@email.com',
-                    'password': 'NewTaroPassword123',
-                    'name': 'New Taro'
+                'current_password': user_data1['password'], 'values': {
+                    'email': user_data2['email'], 'password': user_data2['password']
                 }
             })
         )
@@ -153,13 +185,13 @@ class TestUpdateMe:
         assert 'Content-Type' not in resp.headers
         [user] = User.all(Q.where(id=user.id))
         assert user.to_dict(include={'email', 'name'}) == {
-            'email': 'new-taro@email.com', 'name': 'New Taro'
-        } and user.check_password('NewTaroPassword123')
+            'email': user_data2['email'], 'name': user_data1['name']
+        } and user.check_password(user_data2['password'])
 
 class TestDeleteMe:
     @isolated_test_env
     def test_Delete_me_204() -> None:
-        user: User = create_db_data(User, **user_data)
+        user: User = create_db_data(User, **user_data1)
         resp: TestResponse = client.delete(
             f'{USER_ROUTE}/me', headers=auth_header('access', user.id)
         )

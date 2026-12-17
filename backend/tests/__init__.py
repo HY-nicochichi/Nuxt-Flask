@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 from collections.abc import Callable
 from functools import wraps
@@ -29,8 +30,13 @@ def create_db_data[T: AppModel](model: type[T], **kwargs) -> T:
     orm.session.refresh(instance)
     return instance
 
-user_data: dict[str, str] = {
+type UserData = dict[Literal['email', 'password', 'name'], str]
+
+user_data1: UserData = {
     'email': 'taro@email.com', 'password': 'TaroPassword123', 'name': 'Taro'
+}
+user_data2: UserData = {
+    'email': 'jiro@email.com', 'password': 'JiroPassword123', 'name': 'Jiro'
 }
 
 def auth_header(type: TokenType, id: UUID) -> dict[str, str]:

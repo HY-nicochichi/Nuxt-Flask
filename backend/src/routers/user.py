@@ -16,8 +16,8 @@ def create_user(data: CreateUser) -> Response:
         with orm.transaction():
             User.create(**data.model_dump())
         return make_response('', 201, {'Location': f'{USER_ROUTE}/me'})
-    except IntegrityError:
-        if User.find_by(email=data.email):
+    except IntegrityError as e:
+        if orm.get_constraint_name(e) == 'uq_users_email':
             return make_response({'msg': 'Email already taken'}, 409)
         raise
 
@@ -39,8 +39,8 @@ def update_me(data: UpdateMe) -> Response:
         with orm.transaction():
             current_user.update(**values)
         return make_response('', 204)
-    except IntegrityError:
-        if data.values.email and User.find_by(email=data.values.email):
+    except IntegrityError as e:
+        if orm.get_constraint_name(e) == 'uq_users_email':
             return make_response({'msg': 'Email already taken'}, 409)
         raise
 

@@ -30,7 +30,7 @@ class User(AppModel):
             if user.check_password(password):
                 return user
         else:
-            pwd_hasher.hash('dammy hashing')
+            pwd_hasher.hash('Fake Hash Process')
 
     @classmethod
     def create(cls, **kwargs) -> Self:
@@ -52,6 +52,9 @@ class User(AppModel):
 
 @jwt.user_loader
 def load_user(identity: str) -> User|None:
-    return User.find_by(id=UUID(identity))
+    try:
+        return User.find_by(id=UUID(identity))
+    except ValueError:
+        return None
 
 current_user = cast(User, LocalProxy(jwt.get_current_user))

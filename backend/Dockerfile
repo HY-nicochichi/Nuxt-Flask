@@ -1,4 +1,4 @@
-FROM python:3.14.10-slim-trixie AS base
+FROM python:3.15.3-slim-trixie AS base
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PORT=8000
@@ -21,7 +21,7 @@ ENV PYTEST_ADDOPTS="-p no:cacheprovider"
 RUN apt update -qq && \
     apt install -y --no-install-recommends nodejs && \
     rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache pytest==9.1.1 pyright==1.1.414
+RUN pip install --no-cache pytest==9.2.0 pyright==1.1.414
 COPY --from=base2 /app .
 COPY tests ./tests
 

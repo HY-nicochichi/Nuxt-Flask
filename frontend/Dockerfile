@@ -1,4 +1,4 @@
-FROM node:26.12.1-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 ENV HOST=0.0.0.0
 ENV PORT=8080
 WORKDIR /app
